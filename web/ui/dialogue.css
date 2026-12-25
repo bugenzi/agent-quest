@@ -1,0 +1,21 @@
+.dlg { position: absolute; inset: 0; z-index: 40; display: grid; grid-template: 1fr auto / 1fr 1fr; padding: 24px; background: linear-gradient(to top, rgb(23 17 26 / .86), rgb(23 17 26 / .4) 60%, rgb(23 17 26 / .15)); }
+.dlg[hidden] { display: none; }
+.dlg-actor { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 14px; filter: brightness(.55) saturate(.7); transform: translateY(14px) scale(.94); transition: transform .25s, filter .25s; }
+.dlg-actor.is-speaking { filter: none; transform: none; }
+.dlg-actor canvas { border: 12px solid transparent; border-image: var(--frame) 6 / 12px; image-rendering: pixelated; }
+.dlg-right canvas { transform: scaleX(-1); }
+.dlg-name { max-width: 300px; overflow: hidden; padding: 4px 12px; background: #241b26; color: #ffdc58; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.dlg-box { grid-column: 1 / -1; justify-self: center; z-index: 1; width: min(820px, 100%); padding: 8px 14px; border: 12px solid transparent; border-image: var(--frame) 6 / 12px; background: #ebdbb2 var(--parchment) 0 0 / 128px padding-box; image-rendering: pixelated; }
+.dlg-head { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.dlg-speaker { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dlg-kind { flex: none; padding: 2px 9px; background: #234f98; color: #fff; font-size: 11px; font-weight: 600; }
+.dlg-kind[data-kind='report'] { background: #266c34; color: #fff; }
+.dlg-kind[data-kind='msg'] { background: #8a4a10; color: #fff; }
+.dlg-count { flex: none; margin-left: auto; color: #674e35; font-size: 12px; }
+.dlg-text { font-family: var(--title); min-height: 6.4em; margin: 10px 0 12px; cursor: pointer; font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-line; }
+.dlg-nav { display: flex; gap: 8px; }
+.dlg-btn { padding: 2px 10px; border: 6px solid transparent; border-image: var(--key) 3 fill / 6px; image-rendering: pixelated; color: #f6ead0; cursor: pointer; font: inherit; font-size: 13px; }
+.dlg-btn:disabled { cursor: default; opacity: .4; }
+.dlg-btn:not(:disabled):hover { border-image-source: var(--key-hot); }
+.dlg-next { margin-left: auto; border-image-source: var(--key-on); }
+.dlg-close { position: absolute; top: 16px; right: 16px; display: grid; place-items: center; width: 40px; height: 40px; border: 6px solid transparent; border-image: var(--key) 3 fill / 6px; image-rendering: pixelated; color: #f6ead0; cursor: pointer; font-size: 20px; }
