@@ -76,6 +76,11 @@ function segmentsUnderHome(path, home) {
   return parts;
 }
 
+// Programs keep their own sessions in hidden folders at home.
+export function inHiddenFolder(cwd, { home }) {
+  return Boolean(cwd && segmentsUnderHome(cwd, home)?.[0]?.startsWith('.'));
+}
+
 function foldName(name, repos) {
   let best = null;
   for (const repo of repos) {

@@ -134,6 +134,7 @@ test('keys map to actions and typing is left alone', () => {
 test('office list indents sub-agents under their session and search keeps the family head', () => {
   const list = officeList([...agents.values()], '');
   assert.deepEqual(list.map(r => [r.agent.id, r.indent]), [['s2', 0], ['s1', 0], ['c1', 1], ['c2', 2]]);
+  assert.deepEqual(list.map(r => r.helpers), [0, 2, 0, 0]);
   assert.deepEqual(officeList([...agents.values()], 'grand').map(r => r.agent.id), ['s1', 'c1', 'c2']);
 });
 

@@ -17,6 +17,8 @@ const FAREWELL_S = 12;
 const WORK_MS = 15 * 60_000;
 const LOUNGE_MS = 90_000;
 const GONE_MS = 45 * 60_000;
+const REST_MS = 15 * 60_000;       // by chat, a finished helper stays with its chief this long
+const CREW_REACH = 7;              // by chat, a helper takes a seat this near its chief, or stands closer
 const TOOL_BUBBLE_SPEED = 10;       // above this replay speed tool bubbles would only flicker
 const PATHS_PER_TICK = 12;
 const BUBBLE_S = { prompt: 6, say: 5, tool: 2.5, msg: 4, file: 5 };
@@ -49,6 +51,7 @@ export function createSim({ layout: firstLayout, getAgent }) {
   let now = null;                   // null until the first tick, so a silent load can be told from playback
   let speed = 1;
   let pathBudget = 0;
+  let byChat = false;               // each session keeps its sub-agents around it, instead of everyone going their own way
 
   const tileOf = p => Math.round(p.y) * layout.w + Math.round(p.x);
   const inside = (x, y) => x >= 0 && y >= 0 && x < layout.w && y < layout.h;
@@ -56,9 +59,50 @@ export function createSim({ layout: firstLayout, getAgent }) {
 
   // ------------------------------------------------------------ places to stand and sit
 
+  const isHelper = id => getAgent(id)?.kind === 'subagent';
+  const crewOf = chiefId => [...minds.values()].filter(m => m.id !== chiefId && !m.leaving && getAgent(m.id)?.rootId === chiefId);
+
+  // The chief's spot, or the one of another helper of the same chat while the chief has none.
+  function campOf(id, roomId) {
+    const { rootId } = getAgent(id);
+    return [minds.get(rootId), ...crewOf(rootId)].find(m => m && m.id !== id && m.spot?.room === roomId)?.spot ?? null;
+  }
+
+  // By chat, helpers go where their chief is, whatever they work on.
+  function placeFor(id, placeId) {
+    if (!byChat || !isHelper(id)) return placeId;
+    const { rootId } = getAgent(id);
+    return minds.get(rootId)?.place ?? getAgent(rootId)?.place ?? placeId;
+  }
+
+  const chiefSpots = (room, but) => [...minds.values()].filter(m => m.id !== but && !isHelper(m.id) && m.spot?.room === room.id).map(m => m.spot);
+
+  function reserveByChat(room, id) {
+    const free = room.seats.filter(s => !taken.has(tileOf(s)));
+    if (isHelper(id)) {
+      const camp = campOf(id, room.id);
+      if (!camp) return null;
+      const near = (a, b) => distance(a, camp) - distance(b, camp);
+      const strangers = chiefSpots(room).filter(o => minds.get(getAgent(id).rootId)?.spot !== o);
+      const seat = free.filter(s => distance(s, camp) <= CREW_REACH && strangers.every(o => distance(s, camp) <= distance(s, o))).sort(near)[0];
+      return seat ?? floorOf(room).filter(s => !taken.has(tileOf(s))).sort(near)[0] ?? null;
+    }
+    // Chiefs in one dungeon camp apart, so that their crews do not mix.
+    const others = chiefSpots(room, id);
+    if (!others.length) return null;
+    const gap = s => Math.min(...others.map(o => distance(s, o)));
+    const desks = free.filter(s => s.kind === 'desk');
+    return (desks.length ? desks : free).sort((a, b) => gap(b) - gap(a))[0] ?? null;
+  }
+
   function reserve(roomId, id) {
     const room = layout.roomFor(roomId);
     const start = hash(id);
+    const chosen = byChat ? reserveByChat(room, id) : null;
+    if (chosen) {
+      taken.set(tileOf(chosen), id);
+      return { x: chosen.x, y: chosen.y, dir: chosen.dir ?? 'down', seated: Boolean(chosen.kind), room: room.id };
+    }
     const pick = spots => {
       for (let i = 0; i < spots.length; i++) {
         const s = spots[(start + i) % spots.length];
@@ -130,8 +174,9 @@ export function createSim({ layout: firstLayout, getAgent }) {
 
   function send(mind, placeId) {
     const actor = actors.get(mind.id);
-    mind.place = placeId;
-    const roomId = layout.roomFor(placeId).id;
+    mind.place = placeFor(mind.id, placeId);
+    const roomId = layout.roomFor(mind.place).id;
+    const moves = mind.spot?.room !== roomId;
     if (mind.spot?.room !== roomId) {
       const back = mind.leftSpot?.room === roomId ? mind.leftSpot : null;
       if (back) mind.leftSpot = null;
@@ -141,6 +186,7 @@ export function createSim({ layout: firstLayout, getAgent }) {
     }
     actor.room = roomId;
     if (mind.jump) place(actor, mind);
+    if (byChat && moves && !isHelper(mind.id)) for (const helper of crewOf(mind.id)) send(helper, mind.place);
   }
 
   // Whoever is still on the tile, talking for example, keeps it until the first step away.
@@ -328,8 +374,18 @@ export function createSim({ layout: firstLayout, getAgent }) {
   // Sessions come in through the entrance. A child appears next to its parent.
   function arrive(id, t, silent) {
     const agent = getAgent(id);
+    if (byChat && agent.kind === 'subagent' && !actors.has(agent.rootId) && getAgent(agent.rootId)) fetchPerson(agent.rootId, t, silent);
     const parent = agent.kind === 'subagent' ? actors.get(agent.parentId) : null;
     return enter(id, t, parent && !silent ? freeTiles(parent, 3)[0] : null, silent);
+  }
+
+  // Someone who is needed here but has done nothing lately is simply there.
+  function fetchPerson(id, t, silent) {
+    const actor = enter(id, t, null, true);
+    const mind = minds.get(id);
+    send(mind, actor.agent.place);
+    mind.jump = silent;
+    if (!silent) actor.alpha = 0;
   }
 
   function backToWork(mind, actor) {
@@ -348,6 +404,7 @@ export function createSim({ layout: firstLayout, getAgent }) {
     showStatus(actor, mind);
   }
 
+  const farewellMs = () => (byChat ? REST_MS : FAREWELL_S * 1000);
   const retired = [];               // children that finished during a silent load, oldest first
 
   function retire(mind, t) {
@@ -356,7 +413,7 @@ export function createSim({ layout: firstLayout, getAgent }) {
     if (now !== null) return;
     // A silent load can pass hundreds of finished children. They must not fill the lounge.
     retired.push({ id: mind.id, t });
-    while (retired.length && retired[0].t < t - FAREWELL_S * 1000) {
+    while (retired.length && retired[0].t < t - farewellMs()) {
       const { id, t: finishedT } = retired.shift();
       const old = minds.get(id);
       if (old?.finished && old.finishedT === finishedT) remove(id);
@@ -388,13 +445,7 @@ export function createSim({ layout: firstLayout, getAgent }) {
       if (event.k === 'msg') say(mind, event.s, 'msg', BUBBLE_S.msg, silent ? t : null);
       return;
     }
-    if (!actors.has(receiverId)) {
-      const receiver = enter(receiverId, t, null, true);
-      const other = minds.get(receiverId);
-      send(other, receiver.agent.place);
-      other.jump = silent;
-      if (!silent) receiver.alpha = 0;
-    }
+    if (!actors.has(receiverId)) fetchPerson(receiverId, t, silent);
     minds.get(receiverId).lastT = t;
     if (silent && now === null) return;
     queueTalk(mind, { id: event.id, from: event.a, to: receiverId, kind: event.k, text: event.s });
@@ -428,8 +479,11 @@ export function createSim({ layout: firstLayout, getAgent }) {
   // again at the end, because people who are gone by now held them during the load.
   function settleAll() {
     const loaded = [...minds.values()].filter(mind => mind.unsettled);
-    loaded.forEach(settle);
-    const present = loaded.filter(mind => minds.has(mind.id));
+    // Helpers first: a chief stays as long as one of them does. Seats go to the chiefs first, for the crew to sit around.
+    const chiefsFirst = [...loaded].sort((a, b) => isHelper(a.id) - isHelper(b.id));
+    if (byChat) chiefsFirst.toReversed().forEach(settle);
+    else loaded.forEach(settle);
+    const present = (byChat ? chiefsFirst : loaded).filter(mind => minds.has(mind.id));
     for (const mind of present) release(mind.id, mind.spot);
     for (const mind of present) {
       mind.spot = reserve(mind.place, mind.id);
@@ -439,13 +493,15 @@ export function createSim({ layout: firstLayout, getAgent }) {
 
   function settle(mind) {
     mind.unsettled = false;
-    const gone = mind.finished ? now - mind.finishedT > FAREWELL_S * 1000 : now - mind.lastT > GONE_MS;
+    const gone = mind.finished ? now - mind.finishedT > farewellMs() : now - mind.lastT > GONE_MS && !hasCrew(mind);
     if (gone) return remove(mind.id);
     mind.jump = true;
     watchTheClock(mind, actors.get(mind.id));
     mind.jump = false;
     if (mind.bubbleT !== null) mind.bubbleLeft -= (now - mind.bubbleT) / 1000 / speed;
   }
+
+  const hasCrew = mind => byChat && !isHelper(mind.id) && crewOf(mind.id).length > 0;
 
   function watchTheClock(mind, actor) {
     if (mind.finished || mind.leaving) return;
@@ -454,8 +510,8 @@ export function createSim({ layout: firstLayout, getAgent }) {
       mind.idle = true;
       mind.idleT = mind.lastT + WORK_MS;
     }
-    if (quiet > GONE_MS) leave(mind);
-    else if (mind.idle && now - mind.idleT > LOUNGE_MS && actor.agent.kind === 'session' && actor.room !== LOUNGE) send(mind, LOUNGE);
+    if (quiet > GONE_MS && !hasCrew(mind)) leave(mind);
+    else if (!byChat && mind.idle && now - mind.idleT > LOUNGE_MS && actor.agent.kind === 'session' && actor.room !== LOUNGE) send(mind, LOUNGE);
   }
 
   function act(actor, mind, dt, pace) {
@@ -510,7 +566,7 @@ export function createSim({ layout: firstLayout, getAgent }) {
     if (mind.leaving) mind.fading = true;
     if (!mind.finished) return;
     mind.waited += seconds;
-    if (mind.waited >= FAREWELL_S) mind.fading = true;
+    if (byChat ? now - mind.finishedT > REST_MS : mind.waited >= FAREWELL_S) mind.fading = true;
   }
 
   function fade(actor, mind, dt) {
@@ -541,12 +597,11 @@ export function createSim({ layout: firstLayout, getAgent }) {
     layout = next;
     taken.clear();
     for (const talk of talks) talk.walk = false;
-    for (const [id, mind] of minds) {
+    for (const mind of minds.values()) mind.spot = mind.leftSpot = null;
+    for (const [id, mind] of byChat ? [...minds].sort(([a], [b]) => isHelper(a) - isHelper(b)) : minds) {
       const actor = actors.get(id);
       if (mind.errand) mind.errand.tile = null;
       mind.path = null;
-      mind.spot = null;
-      mind.leftSpot = null;
       if (mind.leaving) leave(mind);
       else {
         mind.spot = reserve(mind.place, id);
@@ -556,7 +611,8 @@ export function createSim({ layout: firstLayout, getAgent }) {
     }
   }
 
-  function reset() {
+  function reset({ grouped = byChat } = {}) {
+    byChat = grouped;
     actors.clear();
     minds.clear();
     taken.clear();
@@ -567,5 +623,5 @@ export function createSim({ layout: firstLayout, getAgent }) {
     speed = 1;
   }
 
-  return { actors, talks, apply, tick, setLayout, reset };
+  return { actors, talks, get byChat() { return byChat; }, apply, tick, setLayout, reset };
 }

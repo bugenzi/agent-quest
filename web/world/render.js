@@ -1,6 +1,7 @@
 import { newCanvas } from '../art/canvas.js';
 import { above, approach, clampCamera, fitCamera, toTile, zoomAt } from '../art/camera.js';
 import { dressProps } from '../art/dress.js';
+import { crewColors } from '../art/labels.js';
 import { paintMinimap } from '../art/minimap.js';
 import { drawOverlay } from '../art/overlay.js';
 import { GROUND_COLORS } from '../art/palette.js';
@@ -158,14 +159,15 @@ export function createRenderer(canvas, firstLayout) {
     };
     for (const pond of ponds) if (seen(pond)) paintProp(ctx, pond, to, time);
     const actors = [...sim.actors.values()].filter(a => a.alpha > 0 && inView(a.x * TILE - 8, a.y * TILE - 24, 48, 64));
+    const crews = sim.byChat ? crewColors([...sim.actors.values()].map(a => a.agent)) : new Map();
     for (const { prop, actor } of depthOrder(standing.filter(seen), actors)) {
       if (prop) paintProp(ctx, prop, to, time);
-      else paintActor(ctx, actor, to, time, actor.id === selectedId ? HALO.selected : actor.id === hoverId ? HALO.hover : null, sites.get(`${actor.x},${actor.y}`));
+      else paintActor(ctx, actor, to, time, actor.id === selectedId ? HALO.selected : actor.id === hoverId ? HALO.hover : null, sites.get(`${actor.x},${actor.y}`), crews.get(actor.agent.rootId));
     }
 
     ctx.setTransform(view.ratio, 0, 0, view.ratio, 0, 0);
     const project = (px, py) => ({ x: (to.x + px * scale) / view.ratio, y: (to.y + py * scale) / view.ratio });
-    drawOverlay(ctx, { layout, sim, actors, project, zoom: camera.zoom, view, selectedId, hoverId });
+    drawOverlay(ctx, { layout, sim, actors, project, zoom: camera.zoom, view, selectedId, hoverId, crews });
   }
 
   const screenToTile = (sx, sy) => toTile(camera, view, sx, sy);

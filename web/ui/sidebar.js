@@ -4,13 +4,14 @@ import { icon } from './icons.js';
 import { callName, officeList, originsOf } from './people.js';
 import { asEvent, canListen } from './threads.js';
 
-export function createSidebar(root, { agents, onSelect, onToggle, onListen }) {
+export function createSidebar(root, { agents, onSelect, onToggle, onListen, onGroup }) {
   const search = h('input', {
     type: 'search', class: 'search', placeholder: t('sidebar.search'), 'aria-label': t('sidebar.search'),
     autocomplete: 'off', oninput: () => draw(),
   });
   const talking = h('div', { class: 'talking' });
   const officeTitle = h('h2', { class: 'section-title' });
+  const groupings = h('div', { class: 'chips groupings', role: 'group', 'aria-label': t('sidebar.grouping') });
   const origins = h('div', { class: 'chips origins', role: 'group', 'aria-label': t('sidebar.origins') });
   const office = h('ul', { class: 'people' });
   let via = null;
@@ -18,10 +19,10 @@ export function createSidebar(root, { agents, onSelect, onToggle, onListen }) {
   root.append(
     h('header', { class: 'sidebar-head' }, h('h1', {}, t('app.name')), collapse),
     h('div', { class: 'search-box' }, search, h('kbd', { 'aria-hidden': 'true' }, t('sidebar.shortcut'))),
-    h('div', { class: 'sidebar-scroll' }, h('h2', { class: 'section-title' }, t('sidebar.talking')), talking, officeTitle, origins, office),
+    h('div', { class: 'sidebar-scroll' }, h('h2', { class: 'section-title' }, t('sidebar.talking')), talking, officeTitle, groupings, origins, office),
   );
 
-  let last = { actors: new Map(), talks: [], latest: new Map(), selectedId: null };
+  let last = { actors: new Map(), talks: [], latest: new Map(), selectedId: null, grouping: 'chat' };
 
   function talkCard(talk) {
     const from = agents.get(talk.from);
@@ -34,7 +35,7 @@ export function createSidebar(root, { agents, onSelect, onToggle, onListen }) {
       canListen(asEvent(talk), agents) && h('button', { class: 'button', 'data-key': `listen-${talk.id}`, onclick: () => onListen(talk) }, icon('listen', 15), t('dialogue.listen')));
   }
 
-  function person({ agent, indent }, status, activity) {
+  function person({ agent, indent, helpers }, status, activity) {
     return h('li', {},
       h('button', {
         class: `person${agent.id === last.selectedId ? ' selected' : ''}`, 'data-key': agent.id,
@@ -44,6 +45,7 @@ export function createSidebar(root, { agents, onSelect, onToggle, onListen }) {
       h('span', { class: 'person-text' },
         h('span', { class: 'person-name' }, agent.name),
         h('span', { class: 'person-activity' }, activity || t(`status.${status}`))),
+      helpers > 0 && h('span', { class: 'person-crew' }, t(helpers === 1 ? 'sidebar.helper' : 'sidebar.helpers', { n: helpers })),
       h('span', { class: 'sr-only' }, t(`status.${status}`))));
   }
 
@@ -52,6 +54,9 @@ export function createSidebar(root, { agents, onSelect, onToggle, onListen }) {
     renderIfChanged(talking, talks.map(x => x.id).join() || 'none', () => (talks.length
       ? talks.map(talkCard) : h('p', { class: 'muted empty' }, t('sidebar.quiet'))));
     const present = [...last.actors.values()].map(a => agents.get(a.id)).filter(Boolean);
+    renderIfChanged(groupings, last.grouping, () => ['chat', 'all'].map(key => h('button', {
+      class: 'chip', 'data-key': `group-${key}`, 'aria-pressed': String(key === last.grouping), title: t(`grouping.${key}.hint`), onclick: () => onGroup(key),
+    }, t(`grouping.${key}`))));
     const from = originsOf(present);
     if (!from.includes(via)) via = null;
     renderIfChanged(origins, JSON.stringify([from, via]), () => from.length && [null, ...from].map(key => h('button', {
@@ -60,7 +65,7 @@ export function createSidebar(root, { agents, onSelect, onToggle, onListen }) {
     const rows = officeList(present, search.value, via);
     officeTitle.textContent = t('sidebar.office', { n: via ? rows.length : present.length });
     const state = rows.map(r => ({ ...r, status: last.actors.get(r.agent.id).status, activity: last.latest.get(r.agent.id)?.s ?? '' }));
-    renderIfChanged(office, JSON.stringify([last.selectedId, search.value, state.map(r => [r.agent.id, r.indent, r.status, r.activity])]), () => (state.length
+    renderIfChanged(office, JSON.stringify([last.selectedId, search.value, state.map(r => [r.agent.id, r.indent, r.helpers, r.status, r.activity])]), () => (state.length
       ? state.map(r => person(r, r.status, r.activity))
       : h('li', { class: 'muted empty' }, t(present.length ? 'sidebar.noMatch' : 'sidebar.empty'))));
   }

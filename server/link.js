@@ -1,4 +1,4 @@
-import { placeFor } from './places.js';
+import { inHiddenFolder, placeFor } from './places.js';
 import { redact } from './redact.js';
 import { short } from './parse.js';
 
@@ -162,13 +162,17 @@ export function linkFamily(files, { ctx, localIds, now }) {
     const fallback = session ? f.title ?? data.title ?? data.firstPrompt : f.label ?? meta.description ?? meta.agentType;
     const name = redact(String(fallback || f.id.slice(0, 8))).replace(/\s+/g, ' ').slice(0, 200);
     const last = data.last;
+    const root = (byId.get(f.rootId) ?? f).data;
+    const via = ORIGINS.get(root.entrypoint) ?? 'other';
     return {
       id: f.id, kind: f.kind, parentId: parents.get(f.id) ?? null, rootId: f.rootId, name, tag: tagFor(name),
       type: session ? null : short(meta.agentType ?? '', 60) || null, model: data.model,
       place: lastPlace.get(f.id) ?? placeFor(data.lastCwd ? `p:${data.lastCwd}` : null, ctx) ?? 'special:home',
       start: data.start, last, depth: depthOf(f), tools: data.tools, sent: 0, received: 0, tokensOut: data.tokensOut,
       workflow: f.workflow, phase: f.phase ? short(f.phase, 60) : null,
-      via: ORIGINS.get((byId.get(f.rootId) ?? f).data.entrypoint) ?? 'other',
+      via,
+      // Started by a program for itself, like a memory plugin that takes notes. Nobody's chat.
+      background: via === 'other' && inHiddenFolder(root.lastCwd, ctx),
       ended: !session && (reports.has(f.id) || !!f.finished || !!meta.finished || !!meta.stoppedByUser || now - last > QUIET_MS),
     };
   });

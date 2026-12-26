@@ -43,7 +43,9 @@ This mounts only `~/.claude/projects`, read-only. `docker compose down` stops it
 | Peon | A sub-agent |
 | Swinging a tool | The agent is working |
 | Guild hall | A service the agent uses, such as GitHub or Linear |
-| Base camp | Where agents rest |
+| Base camp | Where agents rest when the map shows everyone |
+
+The map groups agents by chat: each chief has its helpers around it, with a ring in the same colour. Switch to **Everyone** above the list to see each agent where its own work is, together with sessions that programs run in the background.
 
 You can watch live, or replay the past at up to 300x. The other pages show conversations, numbers, your memory notes and a list of all sessions.
 

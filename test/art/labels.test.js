@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bubbleLines, clip, declutter, keepInView, labelText, partLabels, statusColor } from '../../web/art/labels.js';
+import { bubbleLines, clip, crewColors, declutter, keepInView, labelText, partLabels, statusColor } from '../../web/art/labels.js';
 
 const width = text => text.length * 7;
 
@@ -76,4 +76,12 @@ test('names that do not touch, or stand above each other, stay where they are', 
     partLabels(a, b);
     assert.deepEqual([a.box.x, b.box.x], before);
   }
+});
+
+test('chats with helpers get a colour each, chats without get none', () => {
+  const chat = id => [{ id, rootId: id, kind: 'session' }, { id: `${id}-c`, rootId: id, kind: 'subagent' }];
+  const colors = crewColors([...chat('a'), ...chat('i'), ...chat('q'), { id: 'z', rootId: 'z', kind: 'session' }]);
+  assert.deepEqual([...colors.keys()], ['a', 'i', 'q']);
+  assert.equal(new Set(colors.values()).size, 3);
+  assert.equal(crewColors(Array.from({ length: 20 }, (_, i) => chat(`s${i}`)).flat()).size, 20);
 });

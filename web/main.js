@@ -51,7 +51,9 @@ async function main() {
   setPortraitSource(portrait);
   setBustPainter(paintPortrait);
   let layout = buildLayout([...places.values()]);
-  const sim = createSim({ layout, getAgent: id => agents.get(id) });
+  let grouping = 'chat';
+  const onMap = agent => (grouping === 'chat' && agent?.background ? undefined : agent);
+  const sim = createSim({ layout, getAgent: id => onMap(agents.get(id)) });
   const canvas = $('map');
   canvas.setAttribute('aria-label', t('map.label'));
   const renderer = createRenderer(canvas, layout);
@@ -94,7 +96,7 @@ async function main() {
     try {
       await store.ensure(time - span, time);
       if (mine !== generation) return;
-      sim.reset();
+      sim.reset({ grouped: grouping === 'chat' });
       director.reset();
       latest.clear();
       applied.clear();
@@ -144,6 +146,13 @@ async function main() {
     clock.seek(Math.min(time, present()));
     await rebuild(clock.now());
     setGaps();
+  }
+
+  async function group(by) {
+    grouping = by;
+    await rebuild(clock.now());
+    setGaps();
+    refresh();
   }
 
   async function goLive() {
@@ -288,7 +297,9 @@ async function main() {
     if (event) await watch(event, clock.speed);
   }
 
-  const sidebar = createSidebar($('sidebar'), { agents, onSelect: select, onToggle: setSidebar, onListen: listenToTalk });
+  const sidebar = createSidebar($('sidebar'), {
+    agents, onSelect: select, onToggle: setSidebar, onListen: listenToTalk, onGroup: by => group(by).catch(fail),
+  });
   const card = createCard($('person'), {
     orders: $('orders'), statusOf: id => sim.actors.get(id)?.status, api, agents, placeName, onSelect: select, onClose: closeCard,
     onFollow: () => { follow(followId === selectedId ? null : selectedId); refresh(); },
@@ -449,7 +460,7 @@ async function main() {
 
   function refresh() {
     if (view === 'map') {
-      sidebar.update({ actors: sim.actors, talks: sim.talks, latest, selectedId });
+      sidebar.update({ actors: sim.actors, talks: sim.talks, latest, selectedId, grouping });
       card.update(clock.now(), followId !== null && followId === selectedId);
       caption.update(shot);
       renderer.cover(covered());

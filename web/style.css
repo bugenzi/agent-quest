@@ -98,7 +98,8 @@ button:disabled { cursor: default; }
 .dot { position: absolute; right: -4px; bottom: -4px; width: 10px; height: 10px; border: 2px solid #1c1218; background: #a9a5a4; }
 .dot-working { background: var(--green); }
 .dot-talking { background: var(--amber); }
-.origins { margin: 2px 0 8px; }
+.origins, .groupings { margin: 2px 0 8px; }
+.person-crew { margin-left: auto; flex: none; font-size: 11px; color: var(--muted); }
 .origins:empty { display: none; }
 .person { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px; padding-left: calc(6px + var(--indent) * 14px); }
 .person:hover { background: var(--soft); }

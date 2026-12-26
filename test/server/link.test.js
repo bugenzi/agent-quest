@@ -116,6 +116,17 @@ test('agents carry where their session was started, and sub-agents take the valu
   assert.deepEqual(via('constructor'), ['other', 'other']);
 });
 
+test('a session a program runs for itself in a hidden folder is background, a chat never is', () => {
+  const background = (entrypoint, cwd) => {
+    const out = link([file('main1', [user(1, 'go', { entrypoint, cwd })]), child('c1', [assistant(2, text('x'))], {})]);
+    return [agent(out, 'main1').background, agent(out, 'c1').background];
+  };
+  assert.deepEqual(background('sdk-ts', `${ctx.home}/.notes/observer`), [true, true]);
+  assert.deepEqual(background('sdk-ts', `${ctx.home}/shop`), [false, false]);
+  assert.deepEqual(background('cli', `${ctx.home}/.config`), [false, false]);
+  assert.deepEqual(background('sdk-ts', ctx.home), [false, false]);
+});
+
 test('a sub-agent whose session is gone falls back to its own origin', () => {
   const out = link([child('c1', [assistant(1, text('x'), { entrypoint: 'cli' })], {})]);
   assert.equal(agent(out, 'c1').via, 'terminal');

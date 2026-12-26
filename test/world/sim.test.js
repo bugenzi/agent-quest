@@ -582,3 +582,71 @@ test('a file whose writer has left is shown at the desk of its reader, over the 
   s.send('file', 'ann', { o: 'kid', s: 'plan.md' });
   assert.deepEqual([s.actor('kid'), s.actor('ann').bubble], [undefined, null]);
 });
+
+const spread = (s, a, b) => Math.abs(s.actor(a).x - s.actor(b).x) + Math.abs(s.actor(a).y - s.actor(b).y);
+
+test('by chat, helpers stay around their chief and go along when the chief moves', () => {
+  const s = stage([session('s1'), child('c1', 's1'), child('c2', 's1', 'special:web')]);
+  s.sim.reset({ grouped: true });
+  s.run(0.1);
+  s.send('tool', 's1', { p: 'repo:harbor' });
+  s.send('spawn', 's1', { o: 'c1' });
+  s.send('spawn', 's1', { o: 'c2' });
+  s.send('tool', 'c1', { p: 'repo:atlas' });
+  s.run(30);
+  for (const id of ['c1', 'c2']) {
+    assert.equal(s.actor(id).room, 'repo:harbor');
+    assert.ok(spread(s, 's1', id) <= 8, `${id} is ${spread(s, 's1', id)} tiles away`);
+  }
+  s.send('tool', 's1', { p: 'repo:atlas' });
+  s.run(40);
+  for (const id of ['s1', 'c1', 'c2']) assert.equal(s.actor(id).room, 'repo:atlas');
+});
+
+test('by chat, a finished helper rests beside its chief and an idle chief stays in its dungeon', () => {
+  const s = stage([session('s1'), child('c1', 's1')]);
+  s.sim.reset({ grouped: true });
+  s.run(0.1);
+  s.send('tool', 's1', { p: 'repo:harbor' });
+  s.send('spawn', 's1', { o: 'c1' });
+  s.run(10);
+  s.send('report', 'c1', { o: 's1' });
+  s.send('done', 's1');
+  s.run(30);
+  s.skip(5 * MINUTE);
+  s.run(20);
+  assert.equal(s.actor('s1').room, 'repo:harbor');
+  assert.equal(s.actor('c1').room, 'repo:harbor');
+  s.skip(11 * MINUTE);
+  s.run(5);
+  assert.equal(s.actor('c1'), undefined);
+  assert.ok(s.actor('s1'));
+});
+
+test('by chat, a chief is there as long as a helper works, however long it has been quiet itself', () => {
+  const s = stage([session('s1'), child('c1', 's1')]);
+  s.sim.reset({ grouped: true });
+  s.run(0.1);
+  s.send('tool', 'c1', { p: 'repo:atlas' });
+  assert.equal(s.actor('s1').room, 'repo:harbor');
+  s.skip(30 * MINUTE);
+  s.send('tool', 'c1', { p: 'repo:atlas' });
+  s.skip(30 * MINUTE);
+  s.run(5);
+  assert.ok(s.actor('s1'));
+  s.skip(20 * MINUTE);
+  s.run(60);
+  assert.equal(s.sim.actors.size, 0);
+});
+
+test('by chat, a jump in time brings back whole crews, each nearest to its own chief', () => {
+  const s = stage([session('s1'), session('s2'), child('a1', 's1'), child('a2', 's1'), child('b1', 's2')], { places: town(3) });
+  s.sim.reset({ grouped: true });
+  for (const id of ['a1', 'b1', 'a2', 's1', 's2']) s.send('tool', id, { p: id[0] === 's' ? 'repo:harbor' : 'repo:atlas' }, { animate: false });
+  s.run(1 / 30);
+  assert.equal(new Set([...s.sim.actors.values()].map(a => `${a.x},${a.y}`)).size, 5);
+  for (const [id, own, other] of [['a1', 's1', 's2'], ['a2', 's1', 's2'], ['b1', 's2', 's1']]) {
+    assert.equal(s.actor(id).room, 'repo:harbor');
+    assert.ok(spread(s, id, own) <= spread(s, id, other), id);
+  }
+});

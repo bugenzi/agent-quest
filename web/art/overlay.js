@@ -73,7 +73,7 @@ function tagBox(ctx, actor, at) {
   return { font, text, mark, w, h, x: Math.round(at.x - w / 2), y: Math.round(at.y - h - 6) };
 }
 
-function drawTag(ctx, box, at, status, selected) {
+function drawTag(ctx, box, at, status, selected, crew) {
   const fill = selected ? ACCENT : PILL;
   ctx.fillStyle = fill;
   roundRect(ctx, box.x, box.y, box.w, box.h, 3);
@@ -83,6 +83,10 @@ function drawTag(ctx, box, at, status, selected) {
   ctx.lineTo(at.x, box.y + box.h + 4.5);
   ctx.lineTo(at.x + 4.5, box.y + box.h - 0.5);
   ctx.fill();
+  if (crew) {
+    ctx.fillStyle = crew;
+    ctx.fillRect(box.x, box.y, 3, box.h);
+  }
   const middle = box.y + box.h / 2;
   ctx.beginPath();
   ctx.fillStyle = statusColor(status);
@@ -241,7 +245,7 @@ function drawRoomNames(ctx, layout, project, zoom, onScreen) {
 }
 
 // Everything that stays sharp at any zoom. ctx works in CSS pixels here, `project` maps art pixels to them.
-export function drawOverlay(ctx, { layout, sim, actors, project, zoom, view, selectedId, hoverId }) {
+export function drawOverlay(ctx, { layout, sim, actors, project, zoom, view, selectedId, hoverId, crews = new Map() }) {
   const onScreen = ({ x, y }, pad = 120) => x > -pad && y > -pad && x < view.w + pad && y < view.h + pad;
   const headOf = actor => {
     const feet = feetOf(actor);
@@ -293,7 +297,7 @@ export function drawOverlay(ctx, { layout, sim, actors, project, zoom, view, sel
     ctx.globalAlpha = Math.min(1, actor.alpha);
     const chosen = actor.id === selectedId;
     const tagged = kept.has(`tag:${actor.id}`);
-    if (tagged) drawTag(ctx, tag, at, actor.status, chosen);
+    if (tagged) drawTag(ctx, tag, at, actor.status, chosen, crews.get(actor.agent.rootId));
     else drawDot(ctx, at, actor.status, chosen);
     if (bubble) {
       if (kept.has(`bubble:${actor.id}`)) drawBubble(ctx, bubble, at, actor.bubble.kind);

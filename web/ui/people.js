@@ -36,8 +36,10 @@ export function officeList(everyone, query, via = null) {
   }
   const rows = [];
   const walk = (agent, indent) => {
-    rows.push({ agent, indent });
+    const row = { agent, indent, helpers: 0 };
+    const at = rows.push(row);
     for (const child of (children.get(agent.id) ?? []).sort((a, b) => a.start - b.start)) walk(child, indent + 1);
+    if (!indent) row.helpers = rows.length - at;
   };
   for (const root of roots.sort((a, b) => b.last - a.last)) walk(root, 0);
   return rows;

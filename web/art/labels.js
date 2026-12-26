@@ -54,6 +54,22 @@ export function partLabels(a, b, gap = 6) {
 const STATUS = { working: '#5fca54', talking: '#ffc044', idle: '#a9a5a4' };
 export const statusColor = status => STATUS[status] || STATUS.idle;
 
+// Strong team colours that show on sand, ice and stone. None is the green of a selection or the yellow of a hover.
+const CREWS = ['#f0202c', '#1f56ff', '#ff7a00', '#9a2cf0', '#ff3fae', '#00b3b8', '#ffffff', '#2a1c24'];
+
+// One colour for everyone in a chat that has helpers here. Two chats share one only when all are in use.
+export function crewColors(agents) {
+  const chats = [...new Set(agents.filter(a => a.kind === 'subagent').map(a => a.rootId))].sort();
+  const colors = new Map();
+  for (const id of chats) {
+    let at = 0;
+    for (const c of id) at = (at * 31 + c.charCodeAt(0)) % CREWS.length;
+    const free = CREWS.map((_, i) => CREWS[(at + i) % CREWS.length]).find(color => ![...colors.values()].includes(color));
+    colors.set(id, free ?? CREWS[at]);
+  }
+  return colors;
+}
+
 const CELL = 128;
 
 export const overlaps = (a, b, gap = 2) => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;

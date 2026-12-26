@@ -49,14 +49,15 @@ function labourOf(actor, site, timeMs) {
 
 const rings = new Map();
 
-// The ring on the ground around whoever is selected.
-function ringImage(color) {
-  if (!rings.has(color)) {
+// The ring on the ground around whoever is selected, or around everyone of one chat.
+function ringImage(color, filled = false) {
+  const key = `${color}|${filled}`;
+  if (!rings.has(key)) {
     const pix = new Pix(34, 16).ellipse(0, 0, 34, 16, '#1c1218a0').ellipse(1, 1, 32, 14, color);
-    for (let y = 3; y < 13; y++) for (let x = 3; x < 31; x++) if (Math.hypot((x - 16.5) / 14, (y - 7.5) / 5) < 1) pix.data[(y * 34 + x) * 4 + 3] = 0;
-    rings.set(color, pixToCanvas(pix));
+    for (let y = 3; y < 13; y++) for (let x = 3; x < 31; x++) if (Math.hypot((x - 16.5) / 14, (y - 7.5) / 5) < 1) pix.data[(y * 34 + x) * 4 + 3] = filled ? 90 : 0;
+    rings.set(key, pixToCanvas(pix));
   }
-  return rings.get(color);
+  return rings.get(key);
 }
 
 let shade = null;
@@ -76,14 +77,14 @@ export function paintProp(ctx, prop, to, timeMs) {
 }
 
 // `site` is the kind of work site the actor's seat belongs to, if any.
-export function paintActor(ctx, actor, to, timeMs, halo, site = null) {
+export function paintActor(ctx, actor, to, timeMs, halo, site = null, crew = null) {
   const size = spriteScale(actor);
   if (actor.alpha <= 0 || size < 0.03) return;
   const feet = feetOf(actor), scale = to.scale * size;
   const x = Math.round(to.x + feet.x * to.scale), y = Math.round(to.y + feet.y * to.scale);
   ctx.globalAlpha = Math.min(1, actor.alpha);
   const labour = labourOf(actor, site, timeMs);
-  if (halo) ctx.drawImage(ringImage(halo), Math.round(x - 17 * scale), Math.round(y - 9 * scale), Math.round(34 * scale), Math.round(16 * scale));
+  if (halo || crew) ctx.drawImage(ringImage(halo ?? crew, !halo), Math.round(x - 17 * scale), Math.round(y - 9 * scale), Math.round(34 * scale), Math.round(16 * scale));
   if (!actor.seated || labour) ctx.drawImage(shadeImage(), Math.round(x - 10 * scale), Math.round(y - 5 * scale), Math.round(20 * scale), Math.round(8 * scale));
   const blink = (timeMs + hash(actor.id) % 4000) % 4200 < 130;
   drawAvatar(ctx, actor.agent, { ...actor, blink, halo, labour }, x, y, scale);
